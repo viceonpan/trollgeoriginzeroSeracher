@@ -32,7 +32,7 @@ main{background:color-mix(in srgb,var(--bg) 85%,transparent);padding:16px}
 <h1>Trollge Origin Zero</h1>
 <p>Type a troll name, an item or any word. Data comes from the <a href="https://trello.com/b/F85UYYDR/trollge-origin-zero-official-trello" target="_blank" rel="noopener">official Trello</a>.</p>
 <div class="bar"><input type="search" id="q" placeholder="Name, item, requirement..." aria-label="Search"><select id="l" aria-label="Category"><option value="">All categories</option></select></div>
-<nav><button data-m="" aria-pressed="true">All</button><button data-m="fav" aria-pressed="false">Favorites</button><button data-m="tpl" aria-pressed="false">Templates</button><button data-m="cred" aria-pressed="false">Credits</button><button id="rnd">Random</button><button id="bgb">Change background</button><button id="bgr">Reset background</button><input type="file" id="bgf" accept="image/*" hidden></nav>
+<nav><button data-m="" aria-pressed="true">All</button><button data-m="troll" aria-pressed="false">Trolls</button><button data-m="item" aria-pressed="false">Items</button><button data-m="biome" aria-pressed="false">Biomes</button><button data-m="chest" aria-pressed="false">Chests</button><button data-m="guide" aria-pressed="false">Guides</button><button data-m="tpl" aria-pressed="false">Templates</button><button data-m="cred" aria-pressed="false">Credits</button><button data-m="fav" aria-pressed="false">Favorites</button><button id="bgb">Change background</button><button id="bgr">Reset background</button><input type="file" id="bgf" accept="image/*" hidden></nav>
 <p id="st" role="status">Loading the Trello...</p>
 <div id="load" hidden>
 <p>If it does not load: open <a href="https://trello.com/b/F85UYYDR.json" target="_blank" rel="noopener">this link</a>, save the page as a <b>.json</b> file (Ctrl+S) and upload it here:</p>
@@ -50,6 +50,22 @@ const rich=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/(https?:\/\/
 const isImg=a=>/image/.test(a.mimeType||"")||/\.(png|jpe?g|gif|webp)(\?|$)/i.test(a.url||"")||(a.previews||[]).length>0;
 const src=a=>a.previews&&a.previews.length?a.previews[a.previews.length-1].url:a.url;
 
+function groupOf(list,name){
+  const l=norm(list), both=l+" "+norm(name);
+  if(/\bcredits?\b|creditos/.test(both))return"cred";
+  if(/templat|plantilla/.test(both))return"tpl";
+  if(/mechanic|mecanic|guide|\bguias?\b|tutorial/.test(both))return"guide";
+  if(/chest|cofre/.test(l))return"chest";
+  if(/biome|bioma/.test(l))return"biome";
+  if(/\bitems?\b|\btools?\b|weapon|objeto/.test(l))return"item";
+  return"troll";
+}
+const HIDDEN=["cred","tpl","guide"];
+const inMode=c=>mode==="fav"?fav.has(c.id):mode?c.group===mode:!HIDDEN.includes(c.group);
+function fillLists(){
+  $("l").length=1;
+  new Set(cards.filter(inMode).map(c=>c.list)).forEach(n=>$("l").add(new Option(n,n)));
+}
 function use(b){
   const lists=new Map((b.lists||[]).filter(l=>!l.closed).map(l=>[l.id,l.name]));
   const checks={};
@@ -60,12 +76,11 @@ function use(b){
     const ch=(checks[c.id]||[]).map(k=>k.name+":\n"+k.checkItems.map(i=>"• "+i.name).join("\n")).join("\n\n");
     const labels=(c.labels||[]).map(x=>x.name).filter(Boolean).join(", ");
     const list=lists.get(c.idList);
-    return {id:c.id,group:/templat|plantilla/i.test(list+" "+c.name)?"tpl":/\bcredits?\b|cr[eé]ditos/i.test(list+" "+c.name)?"cred":"",name:c.name,list,labels,imgs,links:at.filter(a=>!isImg(a)),
+    return {id:c.id,group:groupOf(list,c.name),name:c.name,list,labels,imgs,links:at.filter(a=>!isImg(a)),
       text:[c.desc,ch].filter(Boolean).join("\n\n"),
       title:norm(c.name),all:norm([c.name,list,labels,c.desc,ch].join(" "))};
   });
-  $("l").length=1;
-  new Set(cards.filter(c=>!c.group).map(c=>c.list)).forEach(n=>$("l").add(new Option(n,n)));
+  fillLists();
   $("load").hidden=true;
   show();
   const h=cards.find(c=>"#"+c.id===location.hash);
@@ -74,7 +89,7 @@ function use(b){
 
 function show(){
   const words=norm($("q").value).split(/\s+/).filter(Boolean), l=$("l").value;
-  const r=cards.filter(c=>(mode==="fav"?!c.group&&fav.has(c.id):c.group===mode)&&(!l||c.list===l)&&words.every(w=>c.all.includes(w)));
+  const r=cards.filter(c=>inMode(c)&&(!l||c.list===l)&&words.every(w=>c.all.includes(w)));
   const score=c=>words.filter(w=>c.title.includes(w)).length;
   r.sort((a,b)=>score(b)-score(a));
   $("st").textContent=r.length?r.length+" results":"Nothing found. Try another word.";
@@ -147,10 +162,9 @@ try{fav=new Set(JSON.parse(localStorage.getItem("toz-fav"))||[])}catch{}
 document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{
   mode=b.dataset.m;
   document.querySelectorAll("[data-m]").forEach(x=>x.setAttribute("aria-pressed",x===b));
-  $("q").value="";$("l").value="";$("l").hidden=!!mode;
+  $("q").value="";$("l").value="";fillLists();
   show();
 });
-$("rnd").onclick=()=>{const r=cards.filter(c=>!c.group);if(r.length)view(r[Math.floor(Math.random()*r.length)])};
 function view(c){
   open_(c);
   history.replaceState(null,"","#"+c.id);
